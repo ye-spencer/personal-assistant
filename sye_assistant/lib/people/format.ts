@@ -1,5 +1,3 @@
-import type { Contact } from "@/lib/db/schema";
-
 export function fullName(c: {
   firstName: string;
   middleName: string;
@@ -15,7 +13,10 @@ export function fullName(c: {
 // the first name, the last name, or the full "first middle last" string — so
 // "bob" matches "Bob", "Smith" matches "Bob Smith", and "bob s" matches the
 // full name. Empty query matches everything.
-export function matchesQuery(c: Contact, query: string): boolean {
+export function matchesQuery(
+  c: { firstName: string; middleName: string; lastName: string },
+  query: string,
+): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const haystacks = [c.firstName, c.lastName, fullName(c)].map((s) =>

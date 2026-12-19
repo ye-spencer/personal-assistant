@@ -70,10 +70,27 @@ function normalize(fields: ContactFields): ContactFields {
   };
 }
 
-export async function listContacts(): Promise<Contact[]> {
+// The slice of a contact the list view renders. Skips the free-text fields
+// (howWeMet, info) so the full list stays small enough to ship in one go; the
+// list page searches and paginates it in the browser.
+const listColumns = {
+  id: contacts.id,
+  firstName: contacts.firstName,
+  middleName: contacts.middleName,
+  lastName: contacts.lastName,
+  birthMonth: contacts.birthMonth,
+  birthDay: contacts.birthDay,
+  birthYear: contacts.birthYear,
+  giftPlanning: contacts.giftPlanning,
+  reachoutable: contacts.reachoutable,
+};
+
+export type ContactListItem = Pick<Contact, keyof typeof listColumns>;
+
+export async function listContacts(): Promise<ContactListItem[]> {
   await requireAuth();
   return db
-    .select()
+    .select(listColumns)
     .from(contacts)
     .orderBy(asc(contacts.firstName), asc(contacts.lastName), asc(contacts.id));
 }
