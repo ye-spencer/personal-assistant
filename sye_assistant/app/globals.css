@@ -30,6 +30,8 @@ body {
 .markdown-body {
   line-height: 1.65;
   font-size: 0.95rem;
+  /* Long URLs / unbroken strings would otherwise widen the pane on mobile. */
+  overflow-wrap: break-word;
 }
 .markdown-body h1,
 .markdown-body h2,
@@ -101,8 +103,14 @@ body {
   border-top: 1px solid rgba(127, 127, 127, 0.3);
   margin: 1.5em 0;
 }
+/* Block display lets a wide table scroll on its own instead of overflowing
+   the pane; max-content keeps narrow tables at their natural width. */
 .markdown-body table {
   border-collapse: collapse;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
 }
 .markdown-body th,
 .markdown-body td {
