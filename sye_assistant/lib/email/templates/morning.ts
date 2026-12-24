@@ -1,3 +1,4 @@
+import type { CalendarDigest, CalendarEvent } from "@/lib/calendar/daily";
 import type { Contact, Lesson } from "@/lib/db/schema";
 import type { BirthdayDigest, UpcomingBirthday } from "@/lib/people/daily";
 import type { DueReminder } from "@/lib/reminders/daily";
@@ -24,6 +25,7 @@ function relativeDays(n: number): string {
 // Structured section-per-tool. Reminders / etc. get appended as additional
 // sections when those tools ship; the layout doesn't need to change.
 export function renderMorningEmail(parts: {
+  calendar: CalendarDigest;
   lessons: Lesson[];
   birthdays: BirthdayDigest;
   // Everything due today — one-off reminders and any recurring reminders that
@@ -31,14 +33,50 @@ export function renderMorningEmail(parts: {
   reminders: DueReminder[];
   reachOut: Contact | null;
   date: Date;
+  // APP_TIME_ZONE — the header has to name the same day the sections were
+  // computed for, not the server's (UTC) day.
+  timeZone: string;
 }): { subject: string; html: string; text: string } {
   const dateLabel = parts.date.toLocaleDateString("en-US", {
+    timeZone: parts.timeZone,
     weekday: "long",
     month: "long",
     day: "numeric",
   });
 
   const subject = `Morning — ${dateLabel}`;
+
+  // Today's calendar — first, since it's what the day is built around. Omitted
+  // when the calendar isn't configured; an empty day or a failed fetch still
+  // gets a line, so silence never hides a broken integration.
+  const { calendar } = parts;
+  const eventLine = (e: CalendarEvent) =>
+    e.location ? `${e.title} — ${e.location}` : e.title;
+  const calendarNote =
+    calendar.status === "error"
+      ? "Couldn't load the calendar."
+      : "Nothing on the calendar.";
+  const calendarEvents = calendar.status === "ok" ? calendar.events : [];
+
+  const calendarSectionHtml =
+    calendar.status === "off"
+      ? ""
+      : section(
+          "Calendar — today",
+          calendarEvents.length > 0
+            ? `<ul style="margin:0;padding-left:18px">${calendarEvents
+                .map(
+                  (e) =>
+                    `<li><span style="color:#71717a">${escapeHtml(e.time)}</span>&nbsp; ${escapeHtml(eventLine(e))}</li>`,
+                )
+                .join("")}</ul>`
+            : `<p style="margin:0;color:#71717a">${calendarNote}</p>`,
+        );
+
+  const calendarText =
+    calendarEvents.length > 0
+      ? calendarEvents.map((e) => `- ${e.time}  ${eventLine(e)}`)
+      : [calendarNote];
 
   const lessonHtml =
     parts.lessons.length > 0
@@ -113,6 +151,7 @@ export function renderMorningEmail(parts: {
   const html = `<!doctype html>
 <html><body style="font-family:system-ui,-apple-system,sans-serif;max-width:600px;margin:0 auto;padding:24px;color:#18181b">
   <h1 style="font-size:18px;margin:0 0 24px 0;color:#71717a;font-weight:500">${dateLabel}</h1>
+  ${calendarSectionHtml}
   <section style="margin-bottom:24px">
     <h2 style="font-size:12px;letter-spacing:0.05em;text-transform:uppercase;color:#71717a;margin:0 0 8px 0">Lessons of the day</h2>
     ${lessonHtml}
@@ -123,7 +162,11 @@ export function renderMorningEmail(parts: {
   ${giftSectionHtml}
 </body></html>`;
 
-  const textParts = [dateLabel, "", "LESSONS OF THE DAY", lessonText];
+  const textParts = [dateLabel];
+  if (calendar.status !== "off") {
+    textParts.push("", "CALENDAR — TODAY", ...calendarText);
+  }
+  textParts.push("", "LESSONS OF THE DAY", lessonText);
   if (parts.reminders.length > 0) {
     textParts.push(
       "",

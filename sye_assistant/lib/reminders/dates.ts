@@ -30,7 +30,7 @@ export function daysBetween(from: string, to: string): number {
 }
 
 // Advance a "YYYY-MM-DD" key by n days.
-function addDays(key: string, n: number): string {
+export function addDays(key: string, n: number): string {
   const [y, m, d] = key.split("-").map(Number);
   const t = new Date(Date.UTC(y, m - 1, d + n));
   return new Intl.DateTimeFormat("en-CA", {
