@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { env } from "@/env";
+import { getCalendarDigest } from "@/lib/calendar/daily";
 import { emailService } from "@/lib/email/service";
 import { getLessonsOfTheDay } from "@/lib/lessons/daily";
 import { getBirthdayDigest, getRandomReachoutable } from "@/lib/people/daily";
@@ -15,6 +16,9 @@ export async function GET(req: Request) {
   }
 
   const now = new Date();
+  // Never throws — a calendar outage shows as a note in the email, not a
+  // missing email.
+  const calendar = await getCalendarDigest(now);
   const dailyLessons = await getLessonsOfTheDay();
   const birthdays = await getBirthdayDigest(now);
   const dueReminders = await getRemindersDueToday(now);
@@ -24,6 +28,7 @@ export async function GET(req: Request) {
   // section — merge them (one-offs first, then recurring).
   const remindersForEmail = [...dueReminders, ...recurringDue];
   await emailService.sendMorningDigest({
+    calendar,
     lessons: dailyLessons,
     birthdays,
     reminders: remindersForEmail,
@@ -38,6 +43,8 @@ export async function GET(req: Request) {
   return NextResponse.json({
     ok: true,
     sentAt: now.toISOString(),
+    calendar: calendar.status,
+    calendarEvents: calendar.status === "ok" ? calendar.events.length : 0,
     lessonIds: dailyLessons.map((l) => l.id),
     birthdaysSoon: birthdays.soon.length,
     giftBirthdaysUpcoming: birthdays.giftingUpcoming.length,

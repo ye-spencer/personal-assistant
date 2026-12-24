@@ -26,6 +26,8 @@ if (missing.length > 0) {
 export const env: Record<RequiredKey, string> & {
   APP_TIME_ZONE: string;
   MONGODB_DB: string;
+  GOOGLE_SERVICE_ACCOUNT_KEY: string | undefined;
+  GOOGLE_CALENDAR_ID: string | undefined;
 } = {
   AUTH_SECRET: process.env.AUTH_SECRET!,
   AUTH_GOOGLE_ID: process.env.AUTH_GOOGLE_ID!,
@@ -43,4 +45,9 @@ export const env: Record<RequiredKey, string> & {
   // Mongo database name for Notes. Optional — the URI may already name a db;
   // this defaults it when it doesn't.
   MONGODB_DB: process.env.MONGODB_DB || "sye_assistant",
+  // Google Calendar section of the morning email. Optional — the section is
+  // omitted unless both are set. The key is a service account's full JSON key
+  // file; the calendar must be shared with that account's email.
+  GOOGLE_SERVICE_ACCOUNT_KEY: process.env.GOOGLE_SERVICE_ACCOUNT_KEY || undefined,
+  GOOGLE_CALENDAR_ID: process.env.GOOGLE_CALENDAR_ID || undefined,
 };

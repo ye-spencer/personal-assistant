@@ -113,6 +113,21 @@ Spreadsheet-style daily habit tracker. Columns are habits, rows are dates; check
 
 ---
 
+## Calendar (morning email only)
+
+Not a sidebar tool — a read-only "Calendar — today" section at the top of the morning email listing every event on one Google Calendar the user owns.
+
+- **Auth: a service account, not the user's OAuth sign-in.** The cron runs with no session, and Auth.js stores no Google tokens, so the cron signs its own JWT with a service account key and exchanges it for a `calendar.readonly` token (`lib/calendar/google.ts`, plain `fetch` + `node:crypto`, no `googleapis`). Nothing expires or needs re-consent; access is granted by sharing the calendar with the service account's email.
+- **Fetch** (`lib/calendar/daily.ts` → `getCalendarDigest`): one `events.list` for midnight-to-midnight in `APP_TIME_ZONE` (DST-correct), with `singleEvents=true` so Google expands recurring events. Declined invitations are dropped. All-day events first, then timed events by start, each shown as `9:30 AM – 10:00 AM  Title — Location`.
+- **Section states:** omitted when the env vars are unset; "Nothing on the calendar." on an empty day; "Couldn't load the calendar." if Google fails. `getCalendarDigest` never throws — a calendar outage must not cost the whole email.
+- **Setup:**
+  1. In the Google Cloud project with the OAuth client, enable the **Google Calendar API**.
+  2. **IAM & Admin → Service Accounts** → create one (no roles) → **Keys → Add key → JSON**.
+  3. In Google Calendar → the calendar's settings → **Share with specific people** → add the service account's email with **See all event details**. Copy the **Calendar ID** from "Integrate calendar" (the primary calendar's ID is the Gmail address).
+  4. Set `GOOGLE_SERVICE_ACCOUNT_KEY` (the whole JSON file) and `GOOGLE_CALENDAR_ID` in Vercel and `.env.local`.
+
+---
+
 ## Cross-cutting requirements (not yet built)
 
 The Lessons and Reminders tools both need infrastructure that doesn't exist yet:

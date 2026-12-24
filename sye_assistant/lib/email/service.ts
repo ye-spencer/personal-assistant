@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { env } from "@/env";
+import type { CalendarDigest } from "@/lib/calendar/daily";
 import type { Contact, Lesson } from "@/lib/db/schema";
 import type { BirthdayDigest } from "@/lib/people/daily";
 import type { DueReminder } from "@/lib/reminders/daily";
@@ -37,6 +38,7 @@ class EmailService {
   // High-level: render and send the daily morning digest. New tools that want
   // a section in this email plug into renderMorningEmail's args.
   async sendMorningDigest(args: {
+    calendar: CalendarDigest;
     lessons: Lesson[];
     birthdays: BirthdayDigest;
     reminders: DueReminder[];
