@@ -3,7 +3,7 @@ import { addDays, todayKey } from "@/lib/reminders/dates";
 import { listEvents, type GoogleEvent } from "./google";
 
 // One event as the morning email shows it. `time` is already formatted in
-// APP_TIME_ZONE — "9:30 AM – 10:00 AM", or "All day".
+// APP_TIME_ZONE — "9:30 AM – 10:00 AM EST", or "All day".
 export type CalendarEvent = { time: string; title: string; location: string };
 
 // What the email's calendar section renders:
@@ -58,6 +58,15 @@ const timeFormat = new Intl.DateTimeFormat("en-US", {
   minute: "2-digit",
 });
 
+// Same, plus the zone ("10:00 AM EST"), so the email can't be misread as local
+// time when it's opened somewhere else.
+const zonedTimeFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: env.APP_TIME_ZONE,
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+
 function toCalendarEvent(e: GoogleEvent): CalendarEvent {
   return {
     time: timeLabel(e),
@@ -67,12 +76,15 @@ function toCalendarEvent(e: GoogleEvent): CalendarEvent {
 }
 
 // Start and end are formatted separately rather than with formatRange, which
-// adds full dates when an event crosses midnight.
+// adds full dates when an event crosses midnight. The zone goes on the end only.
 function timeLabel(e: GoogleEvent): string {
   if (!e.start.dateTime || !e.end.dateTime) return "All day";
-  const start = timeFormat.format(new Date(e.start.dateTime));
-  const end = timeFormat.format(new Date(e.end.dateTime));
-  return start === end ? start : `${start} – ${end}`;
+  const start = new Date(e.start.dateTime);
+  const end = new Date(e.end.dateTime);
+  const endLabel = zonedTimeFormat.format(end);
+  return timeFormat.format(start) === timeFormat.format(end)
+    ? endLabel
+    : `${timeFormat.format(start)} – ${endLabel}`;
 }
 
 // Offset of APP_TIME_ZONE from UTC at instant `at` (ms): the wall-clock time
