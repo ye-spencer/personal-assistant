@@ -7,8 +7,9 @@ import { listEvents, type GoogleEvent } from "./google";
 export type CalendarEvent = { time: string; title: string; location: string };
 
 // What the email's calendar section renders:
-// - "off": the calendar env vars aren't set — the section is omitted.
-// - "error": the Google call failed — the section says so; the rest still sends.
+// - "off": neither calendar env var is set — the section is omitted.
+// - "error": the Google call failed, or only one env var is set — the section
+//   says so; the rest still sends.
 // - "ok": today's events, all-day first, then by start time (may be empty).
 export type CalendarDigest =
   | { status: "off" }
@@ -23,7 +24,15 @@ export async function getCalendarDigest(
 ): Promise<CalendarDigest> {
   const keyJson = env.GOOGLE_SERVICE_ACCOUNT_KEY;
   const calendarId = env.GOOGLE_CALENDAR_ID;
-  if (!keyJson || !calendarId) return { status: "off" };
+  if (!keyJson && !calendarId) return { status: "off" };
+  // One without the other is a setup mistake, not a choice — surface it rather
+  // than silently dropping the section.
+  if (!keyJson || !calendarId) {
+    console.error(
+      "Calendar is half-configured: set both GOOGLE_SERVICE_ACCOUNT_KEY and GOOGLE_CALENDAR_ID, or neither.",
+    );
+    return { status: "error" };
+  }
 
   const today = todayKey(now);
   try {
@@ -40,7 +49,10 @@ export async function getCalendarDigest(
       (e) => e.start.date && e.end.date && e.start.date <= today && today < e.end.date,
     );
     const timed = kept.filter((e) => e.start.dateTime);
-    return { status: "ok", events: [...allDay, ...timed].map(toCalendarEvent) };
+    return {
+      status: "ok",
+      events: [...allDay, ...timed].map((e) => toCalendarEvent(e, today)),
+    };
   } catch (err) {
     console.error("Calendar fetch failed:", err);
     return { status: "error" };
@@ -67,24 +79,49 @@ const zonedTimeFormat = new Intl.DateTimeFormat("en-US", {
   timeZoneName: "short",
 });
 
-function toCalendarEvent(e: GoogleEvent): CalendarEvent {
+// "Dec 21" — prefixed to a time that isn't today.
+const dayFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: env.APP_TIME_ZONE,
+  month: "short",
+  day: "numeric",
+});
+
+function toCalendarEvent(e: GoogleEvent, today: string): CalendarEvent {
   return {
-    time: timeLabel(e),
+    time: timeLabel(e, today),
     title: e.summary?.trim() || "(No title)",
     location: e.location?.trim() ?? "",
   };
 }
 
 // Start and end are formatted separately rather than with formatRange, which
-// adds full dates when an event crosses midnight. The zone goes on the end only.
-function timeLabel(e: GoogleEvent): string {
+// dates both ends once an event crosses midnight. Here a bare time means today,
+// and only a start or end on another day gets its date: "Dec 21, 3:00 PM –
+// 11:00 AM EST", "10:00 PM – Dec 24, 1:00 AM EST". The zone goes on the end,
+// and on the start too when they differ (an event spanning a DST change).
+function timeLabel(e: GoogleEvent, today: string): string {
   if (!e.start.dateTime || !e.end.dateTime) return "All day";
   const start = new Date(e.start.dateTime);
   const end = new Date(e.end.dateTime);
-  const endLabel = zonedTimeFormat.format(end);
-  return timeFormat.format(start) === timeFormat.format(end)
-    ? endLabel
-    : `${timeFormat.format(start)} – ${endLabel}`;
+  // An end at exactly midnight still closes out today: "10:00 PM – 12:00 AM".
+  const endDay = todayKey(new Date(end.getTime() - 1));
+  const endLabel = withDay(end, endDay !== today, zonedTimeFormat);
+  if (start.getTime() === end.getTime()) return endLabel;
+  const startFormat =
+    zoneName(start) === zoneName(end) ? timeFormat : zonedTimeFormat;
+  const startLabel = withDay(start, todayKey(start) !== today, startFormat);
+  return `${startLabel} – ${endLabel}`;
+}
+
+function withDay(at: Date, showDay: boolean, format: Intl.DateTimeFormat): string {
+  return showDay ? `${dayFormat.format(at)}, ${format.format(at)}` : format.format(at);
+}
+
+// "EST" / "EDT" at instant `at`.
+function zoneName(at: Date): string | undefined {
+  return zonedTimeFormat
+    .formatToParts(at)
+    .find((part) => part.type === "timeZoneName")?.value;
 }
 
 // Offset of APP_TIME_ZONE from UTC at instant `at` (ms): the wall-clock time

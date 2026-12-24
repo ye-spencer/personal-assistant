@@ -45,7 +45,7 @@ class EmailService {
     reachOut: Contact | null;
     date: Date;
   }): Promise<void> {
-    const rendered = renderMorningEmail(args);
+    const rendered = renderMorningEmail({ ...args, timeZone: env.APP_TIME_ZONE });
     await this.send(rendered);
   }
 }

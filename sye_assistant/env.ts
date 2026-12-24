@@ -46,8 +46,10 @@ export const env: Record<RequiredKey, string> & {
   // this defaults it when it doesn't.
   MONGODB_DB: process.env.MONGODB_DB || "sye_assistant",
   // Google Calendar section of the morning email. Optional — the section is
-  // omitted unless both are set. The key is a service account's full JSON key
-  // file; the calendar must be shared with that account's email.
-  GOOGLE_SERVICE_ACCOUNT_KEY: process.env.GOOGLE_SERVICE_ACCOUNT_KEY || undefined,
-  GOOGLE_CALENDAR_ID: process.env.GOOGLE_CALENDAR_ID || undefined,
+  // omitted when neither is set, and shows an error when only one is. The key is
+  // a service account's full JSON key file; the calendar must be shared with
+  // that account's email. Trimmed, since a stray newline pasted into the Vercel
+  // UI would otherwise become part of the calendar ID.
+  GOOGLE_SERVICE_ACCOUNT_KEY: process.env.GOOGLE_SERVICE_ACCOUNT_KEY?.trim() || undefined,
+  GOOGLE_CALENDAR_ID: process.env.GOOGLE_CALENDAR_ID?.trim() || undefined,
 };

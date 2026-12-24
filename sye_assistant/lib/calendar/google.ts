@@ -6,6 +6,9 @@ import { createSign } from "node:crypto";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+// Deadline for a whole listEvents call — token exchange plus every page. Without
+// one, a stalled Google connection hangs until the platform kills the cron run.
+const TIMEOUT_MS = 10_000;
 
 // The fields we use from the JSON key file downloaded from Google Cloud.
 type ServiceAccountKey = { client_email: string; private_key: string };
@@ -24,7 +27,10 @@ export type GoogleEvent = {
 // and trade it for an access token. No user consent or refresh token involved —
 // the calendar is shared with the service account's email instead, so nothing
 // expires or needs re-authorizing.
-async function getAccessToken(key: ServiceAccountKey): Promise<string> {
+async function getAccessToken(
+  key: ServiceAccountKey,
+  signal: AbortSignal,
+): Promise<string> {
   const iat = Math.floor(Date.now() / 1000);
   const encode = (obj: object) =>
     Buffer.from(JSON.stringify(obj)).toString("base64url");
@@ -45,6 +51,7 @@ async function getAccessToken(key: ServiceAccountKey): Promise<string> {
       grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
       assertion: `${unsigned}.${signature}`,
     }),
+    signal,
   });
   if (!res.ok) {
     throw new Error(`Google token exchange failed: ${res.status} ${await res.text()}`);
@@ -63,23 +70,35 @@ export async function listEvents(args: {
   timeMax: Date;
 }): Promise<GoogleEvent[]> {
   const key = JSON.parse(args.keyJson) as ServiceAccountKey;
-  const token = await getAccessToken(key);
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const token = await getAccessToken(key, signal);
 
   const params = new URLSearchParams({
     timeMin: args.timeMin.toISOString(),
     timeMax: args.timeMax.toISOString(),
     singleEvents: "true",
     orderBy: "startTime",
-    // One day of events never comes close, so no paging.
     maxResults: "250",
   });
-  const res = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(args.calendarId)}/events?${params}`,
-    { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" },
-  );
-  if (!res.ok) {
-    throw new Error(`Google Calendar events.list failed: ${res.status} ${await res.text()}`);
-  }
-  const { items } = (await res.json()) as { items?: GoogleEvent[] };
-  return items ?? [];
+  // Google may split even a small result across pages — a page can come back
+  // short or empty with more to follow — so read until there's no next page.
+  const events: GoogleEvent[] = [];
+  let pageToken: string | undefined;
+  do {
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await fetch(
+      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(args.calendarId)}/events?${params}`,
+      { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal },
+    );
+    if (!res.ok) {
+      throw new Error(`Google Calendar events.list failed: ${res.status} ${await res.text()}`);
+    }
+    const page = (await res.json()) as {
+      items?: GoogleEvent[];
+      nextPageToken?: string;
+    };
+    events.push(...(page.items ?? []));
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  return events;
 }

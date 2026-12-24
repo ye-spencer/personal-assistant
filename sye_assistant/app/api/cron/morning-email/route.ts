@@ -16,14 +16,19 @@ export async function GET(req: Request) {
   }
 
   const now = new Date();
-  // Never throws — a calendar outage shows as a note in the email, not a
-  // missing email.
-  const calendar = await getCalendarDigest(now);
-  const dailyLessons = await getLessonsOfTheDay();
-  const birthdays = await getBirthdayDigest(now);
-  const dueReminders = await getRemindersDueToday(now);
-  const recurringDue = await getRecurringDueToday(now);
-  const reachOut = await getRandomReachoutable();
+  // Independent reads, so run them together — the calendar's Google round
+  // trips then overlap the DB queries instead of adding to them.
+  const [calendar, dailyLessons, birthdays, dueReminders, recurringDue, reachOut] =
+    await Promise.all([
+      // Never throws — a calendar outage shows as a note in the email, not a
+      // missing email.
+      getCalendarDigest(now),
+      getLessonsOfTheDay(),
+      getBirthdayDigest(now),
+      getRemindersDueToday(now),
+      getRecurringDueToday(now),
+      getRandomReachoutable(),
+    ]);
   // One-off and recurring reminders that fire today share the same email
   // section — merge them (one-offs first, then recurring).
   const remindersForEmail = [...dueReminders, ...recurringDue];

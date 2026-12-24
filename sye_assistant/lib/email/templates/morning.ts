@@ -33,8 +33,12 @@ export function renderMorningEmail(parts: {
   reminders: DueReminder[];
   reachOut: Contact | null;
   date: Date;
+  // APP_TIME_ZONE — the header has to name the same day the sections were
+  // computed for, not the server's (UTC) day.
+  timeZone: string;
 }): { subject: string; html: string; text: string } {
   const dateLabel = parts.date.toLocaleDateString("en-US", {
+    timeZone: parts.timeZone,
     weekday: "long",
     month: "long",
     day: "numeric",
